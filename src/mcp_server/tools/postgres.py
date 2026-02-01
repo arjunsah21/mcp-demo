@@ -1,6 +1,8 @@
 """PostgreSQL database tools for MCP server."""
 
 from typing import Any
+import os
+from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 from mcp.server.fastmcp import FastMCP
@@ -8,9 +10,42 @@ from mcp.server.fastmcp import FastMCP
 from mcp_server.config import config
 
 
+def _is_running_in_docker() -> bool:
+    return os.path.exists("/.dockerenv") or os.getenv("RUNNING_IN_DOCKER") == "1"
+
+
+def _replace_db_host(database_url: str, host: str) -> str:
+    parts = urlsplit(database_url)
+    if not parts.hostname:
+        return database_url
+    netloc = ""
+    if parts.username:
+        if parts.password:
+            netloc = f"{parts.username}:{parts.password}@"
+        else:
+            netloc = f"{parts.username}@"
+    netloc += host
+    if parts.port:
+        netloc += f":{parts.port}"
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
 def get_connection() -> psycopg.Connection:
     """Get a new database connection."""
-    return psycopg.connect(config.database.url)
+    database_url = config.database.url
+    try:
+        return psycopg.connect(database_url)
+    except psycopg.OperationalError as exc:
+        # If running locally with a Docker hostname, fall back to localhost.
+        parts = urlsplit(database_url)
+        if (
+            parts.hostname == "db"
+            and not _is_running_in_docker()
+            and ("Name or service not known" in str(exc) or "could not translate host name" in str(exc))
+        ):
+            fallback_url = _replace_db_host(database_url, "localhost")
+            return psycopg.connect(fallback_url)
+        raise
 
 
 def register_postgres_tools(mcp: FastMCP) -> None:

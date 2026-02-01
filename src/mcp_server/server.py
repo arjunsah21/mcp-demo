@@ -8,7 +8,7 @@ Usage:
     # Run with stdio transport (for Cursor/Claude Desktop)
     uv run python -m mcp_server.server
 
-    # Run with HTTP transport (for MCP Inspector)
+    # Run with HTTP transport (for MCP Inspector / Streamlit UI)
     uv run python -m mcp_server.server --http
 
     # Run with HTTP on custom port
@@ -23,33 +23,43 @@ from mcp.server.fastmcp import FastMCP
 from mcp_server.tools.github import register_github_tools
 from mcp_server.tools.postgres import register_postgres_tools
 
-# Create the MCP server instance
-mcp = FastMCP(
-    name="PostgreSQL & GitHub MCP Server",
-    instructions="""
-    This MCP server provides tools for interacting with:
+# Server instructions
+INSTRUCTIONS = """
+This MCP server provides tools for interacting with:
 
-    1. PostgreSQL Database:
-       - list_tables: List all tables in the database
-       - describe_table: Get schema details for a table
-       - query: Execute read-only SELECT queries
-       - execute: Execute write operations (INSERT, UPDATE, DELETE)
+1. PostgreSQL Database:
+   - list_tables: List all tables in the database
+   - describe_table: Get schema details for a table
+   - query: Execute read-only SELECT queries
+   - execute: Execute write operations (INSERT, UPDATE, DELETE)
 
-    2. GitHub API:
-       - list_repos: List repositories for a user/org
-       - get_repo_info: Get detailed repository information
-       - list_commits: List recent commits
-       - get_commit: Get details of a specific commit
-       - search_code: Search code across repositories
+2. GitHub API:
+   - list_repos: List repositories for a user/org
+   - get_repo_info: Get detailed repository information
+   - list_commits: List recent commits
+   - get_commit: Get details of a specific commit
+   - search_code: Search code across repositories
 
-    Use these tools to explore databases, analyze code repositories,
-    and gather information for your tasks.
-    """,
-)
+Use these tools to explore databases, analyze code repositories,
+and gather information for your tasks.
+"""
 
-# Register all tools
-register_postgres_tools(mcp)
-register_github_tools(mcp)
+
+def create_mcp_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
+    """Create and configure the MCP server instance."""
+    mcp = FastMCP(
+        name="PostgreSQL & GitHub MCP Server",
+        instructions=INSTRUCTIONS,
+        host=host,
+        port=port,
+        json_response=True,
+    )
+
+    # Register all tools
+    register_postgres_tools(mcp)
+    register_github_tools(mcp)
+
+    return mcp
 
 
 def main() -> None:
@@ -79,11 +89,14 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    # Create server with configured host/port
+    mcp = create_mcp_server(host=args.host, port=args.port)
+
     if args.http:
-        # Run with HTTP transport for MCP Inspector testing
+        # Run with HTTP transport for MCP Inspector / Streamlit UI
         print(f"Starting MCP server on http://{args.host}:{args.port}/mcp", file=sys.stderr)
         print("Connect with MCP Inspector: npx -y @modelcontextprotocol/inspector", file=sys.stderr)
-        mcp.run(transport="streamable-http", host=args.host, port=args.port)
+        mcp.run(transport="streamable-http")
     else:
         # Run with stdio transport for Cursor/Claude Desktop
         mcp.run(transport="stdio")

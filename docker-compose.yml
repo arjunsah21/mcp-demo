@@ -1,4 +1,3 @@
-version: "3.8"
 
 services:
   db:
@@ -12,6 +11,49 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+  mcp-server:
+    image: python:3.11-slim
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://user:password@db:5432/ecommerce
+    command:
+      [
+        "bash",
+        "-lc",
+        "python -m pip install --no-cache-dir uv && uv sync && uv run python -m mcp_server.server --http --host 0.0.0.0 --port 8000",
+      ]
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+
+  ui:
+    image: python:3.11-slim
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://user:password@db:5432/ecommerce
+      MCP_SERVER_URL: http://mcp-server:8000
+    command:
+      [
+        "bash",
+        "-lc",
+        "python -m pip install --no-cache-dir uv && uv sync && uv run streamlit run src/agent/app.py --server.address 0.0.0.0 --server.port 8501",
+      ]
+    ports:
+      - "8501:8501"
+    depends_on:
+      - mcp-server
 
 volumes:
   postgres_data:
